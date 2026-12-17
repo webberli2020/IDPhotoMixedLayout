@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>证件照混合排版工具</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f2937;background:#f4f6f8}
+*{box-sizing:border-box}body{margin:0}header{background:#142b45;color:#fff;padding:20px max(18px,calc((100% - 1180px)/2))}
+header h1{margin:0 0 6px;font-size:24px}header p{margin:0;color:#cbd5e1;font-size:14px}
+main{max-width:1180px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:18px}
+.panel{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:18px;box-shadow:0 3px 12px #0f172a08}
+h2{font-size:18px;margin:0 0 14px}.muted{color:#64748b;font-size:13px}.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.button{border:0;border-radius:9px;padding:10px 14px;background:#1769aa;color:#fff;font-weight:600;cursor:pointer;font-size:14px}
+button.secondary{background:#e8eef4;color:#23415d}button.danger{background:#fee2e2;color:#991b1b}button:disabled{opacity:.45;cursor:not-allowed}
+input,select{font:inherit;border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;max-width:100%}
+input[type=range]{padding:0;width:100%}
+.upload{border:2px dashed #b8c7d6;border-radius:12px;padding:22px;text-align:center;background:#f8fafc;margin-bottom:14px}
+.people{display:grid;gap:12px}.person{border:1px solid #dce3ea;border-radius:12px;padding:12px;display:grid;grid-template-columns:118px minmax(0,1fr);gap:13px}
+.preview{width:118px;aspect-ratio:3/4;background:#e8eef3;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.preview canvas{width:100%;height:100%;display:block}.fields{min-width:0}.fields-top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px}.fields-top strong{overflow-wrap:anywhere}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.field{display:grid;gap:4px;font-size:12px;color:#526174}.field select,.field input{width:100%;font-size:13px}
+.crop-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.setting{display:grid;gap:5px;font-size:12px;color:#526174}.setting input{width:100%}
+.preview-sheet{background:#e9edf1;padding:14px;border-radius:10px}.sheet{background:#fff;width:100%;aspect-ratio:4/3;box-shadow:0 2px 8px #0f172a18;position:relative;overflow:hidden}
+.sheet canvas{width:100%;height:100%;display:block}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.stat{background:#f1f5f9;border-radius:9px;padding:10px}.stat b{display:block;font-size:18px}.warning{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:9px;padding:10px;font-size:13px;margin:10px 0}
+.success{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:9px;padding:10px;font-size:13px;margin:10px 0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.note{font-size:12px;color:#64748b;line-height:1.55;margin-top:12px}
+@media(max-width:850px){main{grid-template-columns:1fr}.person{grid-template-columns:94px minmax(0,1fr)}.preview{width:94px}.settings{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:480px){.person{grid-template-columns:1fr}.preview{width:100px}.controls{grid-template-columns:1fr 1fr}.crop-controls{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>证件照混合排版工具</h1><p>多人物 · 多规格 · 单张 8×6 英寸 · 本地浏览器处理</p></header>
+<main>
+<section class="panel">
+  <h2>1. 添加人物照片</h2>
+  <div class="upload">
+    <div style="font-size:28px">＋</div>
+    <p style="margin:6px 0 12px">选择一张或多张照片（JPG、PNG、WebP）</p>
+    <input id="files" type="file" accept="image/*" multiple>
+    <p class="muted">照片仅在当前浏览器中处理，不会上传到服务器。</p>
+  </div>
+  <div class="toolbar" style="justify-content:space-between;margin-bottom:12px">
+    <span class="muted" id="photoCount">尚未添加照片</span>
+    <button class="secondary" id="clearAll" type="button">清空列表</button>
+  </div>
+  <div id="people" class="people"><p class="muted">请先添加照片。每张照片可以独立设置规格、数量和裁剪位置。</p></div>
+</section>
+<aside class="panel">
+  <h2>2. 纸张与排版设置</h2>
+  <div class="settings">
+    <label class="setting">纸张宽度（英寸）<input id="paperW" type="number" value="8" min="1" max="20" step=".1"></label>
+    <label class="setting">纸张高度（英寸）<input id="paperH" type="number" value="6" min="1" max="20" step=".1"></label>
+    <label class="setting">输出 DPI<input id="dpi" type="number" value="300" min="72" max="600" step="1"></label>
+    <label class="setting">四周留白（mm）<input id="margin" type="number" value="5" min="0" max="30" step=".5"></label>
+    <label class="setting">照片间距（mm）<input id="gap" type="number" value="2" min="0" max="20" step=".5"></label>
+    <label class="setting">照片背景<input id="bg" type="color" value="#ffffff"></label>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="muted">照片总张数</span><b id="totalCount">0</b></div>
+    <div class="stat"><span class="muted">规格种类</span><b id="groupCount">0</b></div>
+  </div>
+  <div id="status" class="muted">添加照片后自动计算排版。</div>
+  <div class="preview-sheet" style="margin-top:12px">
+    <div class="sheet"><canvas id="sheetCanvas" width="1200" height="900"></canvas></div>
+    <p class="muted" style="margin:8px 0 0">版面预览（实际导出按设置的 DPI 生成）</p>
+  </div>
+  <div class="actions">
+    <button id="rebuild" type="button">更新排版预览</button>
+    <button id="downloadJpg" type="button">下载 JPG</button>
+    <button class="secondary" id="downloadPng" type="button">下载 PNG</button>
+  </div>
+  <p class="note">说明：当前版本按“相同规格集中成组、不同规格分区”的方式排版。每组内部采用规则网格，组与组从上到下排列。若单张 8×6 英寸纸张放不下全部照片，会提示超出，不会自动生成第二张纸。打印时请在打印设置中选择实际尺寸 / 100%，不要勾选“适合页面”。</p>
+</aside>
+</main>
+<script>
+const presets = {
+  "中国一寸": [25,35],
+  "中国小二寸": [33,48],
+  "中国二寸": [35,49],
+  "美国签证照": [51,51],
+  "美国护照照": [51,51],
+  "巴西 3×4": [30,40],
+  "巴西 5×7": [50,70],
+  "自定义": [35,49]
+};
+let people = [];
+let sheetLayout = null;
+const $ = id => document.getElementById(id);
+const mmToPx = (mm,dpi) => mm*dpi/25.4;
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function loadImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>resolve({img,url});img.onerror=reject;img.src=url;});}
+function drawCrop(canvas,p){
+  const ctx=canvas.getContext('2d'), w=canvas.width,h=canvas.height;
+  ctx.fillStyle=$('bg').value;ctx.fillRect(0,0,w,h);
+  const iw=p.img.naturalWidth,ih=p.img.naturalHeight;
+  const base=Math.max(w/iw,h/ih),scale=base*p.zoom;
+  const dw=iw*scale,dh=ih*scale;
+  const maxX=Math.max(0,dw-w),maxY=Math.max(0,dh-h);
+  const dx=-(maxX*(p.x+1)/2),dy=-(maxY*(p.y+1)/2);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+  ctx.drawImage(p.img,dx,dy,dw,dh);ctx.restore();
+}
+function addPerson(img,url,file){
+  people.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),img,url,name:file.name.replace(/\.[^.]+$/,''),preset:"中国二寸",w:35,h:49,qty:4,zoom:1,x:0,y:0});
+}
+function renderPeople(){
+  $('photoCount').textContent=`已添加 ${people.length} 张原始照片`;
+  const root=$('people');
+  if(!people.length){root.innerHTML='<p class="muted">请先添加照片。每张照片可以独立设置规格、数量和裁剪位置。</p>';return;}
+  root.innerHTML='';
+  people.forEach((p,index)=>{
+    const card=document.createElement('article');card.className='person';
+    card.innerHTML=`
+      <div><div class="preview"><canvas width="300" height="400"></canvas></div><div class="muted" style="margin-top:5px;text-align:center">裁剪预览</div></div>
+      <div class="fields">
+        <div class="fields-top"><strong>照片 ${index+1}</strong><button class="danger remove" type="button">删除</button></div>
+        <label class="field">人物名称 / 备注<input class="name" value="${esc(p.name)}" maxlength="40"></label>
+        <div class="controls" style="margin-top:8px">
+          <label class="field">证件照规格<select class="preset">${Object.keys(presets).map(v=>`<option ${p.preset===v?'selected':''}>${v}</option>`).join('')}</select></label>
+          <label class="field">每种照片数量<input class="qty" type="number" min="1" max="100" value="${p.qty}"></label>
+          <label class="field customW">宽度（mm）<input class="width" type="number" min="10" max="100" step=".1" value="${p.w}"></label>
+          <label class="field customH">高度（mm）<input class="height" type="number" min="10" max="150" step=".1" value="${p.h}"></label>
+        </div>
+        <div class="crop-controls">
+          <label class="field">缩放<input class="zoom" type="range" min="1" max="3" step=".01" value="${p.zoom}"></label>
+          <label class="field">左右位置<input class="posx" type="range" min="-1" max="1" step=".01" value="${p.x}"></label>
+          <label class="field">上下位置<input class="posy" type="range" min="-1" max="1" step=".01" value="${p.y}"></label>
+        </div>
+      </div>`;
+    root.appendChild(card);
+    const previewBox=card.querySelector('.preview');
+    const canvas=card.querySelector('canvas');
+    const update=()=>{canvas.width=300;canvas.height=Math.max(1,Math.round(300*p.h/p.w));previewBox.style.aspectRatio=`${p.w}/${p.h}`;drawCrop(canvas,p);rebuild();};
+    const preset=card.querySelector('.preset'),width=card.querySelector('.width'),height=card.querySelector('.height');
+    function setPreset(){p.preset=preset.value;if(p.preset!=="自定义"){[p.w,p.h]=presets[p.preset];width.value=p.w;height.value=p.h;}else{p.w=Number(width.value);p.h=Number(height.value);}width.disabled=height.disabled=p.preset!=="自定义";update();}
+    preset.addEventListener('change',setPreset);
+    card.querySelector('.name').addEventListener('input',e=>p.name=e.target.value);
+    card.querySelector('.qty').addEventListener('change',e=>{p.qty=Math.max(1,Math.min(100,parseInt(e.target.value)||1));e.target.value=p.qty;rebuild();});
+    width.addEventListener('change',e=>{p.w=Math.max(10,Math.min(100,Number(e.target.value)||35));e.target.value=p.w;rebuild();});
+    height.addEventListener('change',e=>{p.h=Math.max(10,Math.min(150,Number(e.target.value)||49));e.target.value=p.h;rebuild();});
+    card.querySelector('.zoom').addEventListener('input',e=>{p.zoom=Number(e.target.value);update();});
+    card.querySelector('.posx').addEventListener('input',e=>{p.x=Number(e.target.value);update();});
+    card.querySelector('.posy').addEventListener('input',e=>{p.y=Number(e.target.value);update();});
+    card.querySelector('.remove').addEventListener('click',()=>{URL.revokeObjectURL(p.url);people=people.filter(v=>v.id!==p.id);renderPeople();rebuild();});
+    setPreset();
+  });
+  rebuild();
+}
+function getSettings(){
+  const dpi=Math.max(72,Math.min(600,Number($('dpi').value)||300));
+  return {dpi,pw:Math.max(1,Number($('paperW').value)||8)*25.4,ph:Math.max(1,Number($('paperH').value)||6)*25.4,
+    margin:Math.max(0,Number($('margin').value)||0),gap:Math.max(0,Number($('gap').value)||0)};
+}
+function makeLayout(){
+  const s=getSettings(), groups=new Map();
+  people.forEach(p=>{const key=`${p.w.toFixed(2)}x${p.h.toFixed(2)}`;if(!groups.has(key))groups.set(key,{key,w:p.w,h:p.h,items:[]});for(let i=0;i<p.qty;i++)groups.get(key).items.push({p,copy:i});});
+  let y=s.margin,placements=[],groupInfo=[],overflow=[];
+  for(const g of groups.values()){
+    const cols=Math.floor((s.pw-2*s.margin+s.gap)/(g.w+s.gap));
+    const rows=Math.ceil(g.items.length/Math.max(1,cols));
+    const blockH=rows*g.h+(rows-1)*s.gap;
+    const blockW=Math.min(cols,g.items.length)*g.w+(Math.min(cols,g.items.length)-1)*s.gap;
+    if(cols<1||g.w>s.pw-2*s.margin){overflow.push(`${g.w}×${g.h} mm：照片宽度超过纸张可用宽度`);continue;}
+    if(y+blockH>s.ph-s.margin+0.0001){overflow.push(`${g.w}×${g.h} mm：该规格分区超出纸张高度`);continue;}
+    const startY=y;
+    g.items.forEach((item,i)=>{
+      const row=Math.floor(i/cols),col=i%cols;
+      const actualCols=Math.min(cols,g.items.length);
+      const rowCount=Math.min(cols,g.items.length-row*cols);
+      const rowWidth=rowCount*g.w+(rowCount-1)*s.gap;
+      const x=(s.pw-rowWidth)/2+col*(g.w+s.gap);
+      placements.push({...item,x,y:startY+row*(g.h+s.gap),w:g.w,h:g.h});
+    });
+    groupInfo.push({label:`${g.w}×${g.h} mm`,count:g.items.length,top:startY,height:blockH});
+    y+=blockH+s.gap*2;
+  }
+  const used=placements.length,requested=people.reduce((a,p)=>a+p.qty,0);
+  return {s,placements,groupInfo,overflow,used,requested,groups:groups.size};
+}
+function paintCanvas(canvas,layout,dpiScale){
+  const s=layout.s,ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const sx=canvas.width/s.pw,sy=canvas.height/s.ph;
+  layout.placements.forEach(pl=>{
+    const x=pl.x*sx,y=pl.y*sy,w=pl.w*sx,h=pl.h*sy;
+    ctx.fillStyle=$('bg').value;ctx.fillRect(x,y,w,h);
+    const p=pl.p,iw=p.img.naturalWidth,ih=p.img.naturalHeight;
+    const base=Math.max(w/iw,h/ih),scale=base*p.zoom,dw=iw*scale,dh=ih*scale;
+    const dx=x-Math.max(0,dw-w)*(p.x+1)/2,dy=y-Math.max(0,dh-h)*(p.y+1)/2;
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(p.img,dx,dy,dw,dh);ctx.restore();
+  });
+}
+function rebuild(){
+  if(!people.length){$('totalCount').textContent='0';$('groupCount').textContent='0';$('status').textContent='添加照片后自动计算排版。';const c=$('sheetCanvas').getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,1200,900);sheetLayout=null;return;}
+  const layout=makeLayout();sheetLayout=layout;
+  $('totalCount').textContent=layout.requested;$('groupCount').textContent=layout.groups;
+  paintCanvas($('sheetCanvas'),layout,1);
+  const status=$('status');
+  if(layout.overflow.length||layout.used<layout.requested){
+    status.className='warning';
+    status.innerHTML=`<b>版面放不下全部照片。</b><br>已排入 ${layout.used}/${layout.requested} 张。<br>${layout.overflow.map(esc).join('<br>')}<br>请减少数量、缩小照片尺寸或调整留白/间距。`;
+  }else{
+    status.className='success';status.textContent=`排版成功：${layout.used} 张照片，${layout.groups} 种尺寸。不同尺寸已分区排列。`;
+  }
+}
+function exportImage(type){
+  if(!people.length||!sheetLayout)return;
+  rebuild();const l=sheetLayout;
+  if(l.used!==l.requested){alert('当前版面无法容纳全部照片，请调整数量或版面参数后再导出。');return;}
+  const w=Math.round(l.s.pw/25.4*l.s.dpi),h=Math.round(l.s.ph/25.4*l.s.dpi);
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;paintCanvas(canvas,l,l.s.dpi);
+  canvas.toBlob(blob=>{
+    if(!blob){alert('图片生成失败，请减少照片数量或降低 DPI。');return;}
+    const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=`证件照排版_${w}x${h}_${l.s.dpi}dpi.${type}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  },type==='jpg'?'image/jpeg':'image/png',.95);
+}
+$('files').addEventListener('change',async e=>{
+  const files=[...e.target.files].filter(f=>f.type.startsWith('image/'));
+  for(const file of files){try{const {img,url}=await loadImage(file);addPerson(img,url,file);}catch(err){alert(`无法读取图片：${file.name}`);}}
+  e.target.value='';renderPeople();
+});
+$('clearAll').addEventListener('click',()=>{people.forEach(p=>URL.revokeObjectURL(p.url));people=[];renderPeople();rebuild();});
+['paperW','paperH','dpi','margin','gap','bg'].forEach(id=>$(id).addEventListener('change',rebuild));
+$('rebuild').addEventListener('click',rebuild);
+$('downloadJpg').addEventListener('click',()=>exportImage('jpg'));
+$('downloadPng').addEventListener('click',()=>exportImage('png'));
+rebuild();
+</script>
+</body></html>
